@@ -251,14 +251,25 @@ const getSuggestions = asyncHandler(
 // Search videos by title using vector embeddings
 const searchVideos = asyncHandler(
   async (
-    req: AuthTypedRequest<undefined, undefined, EmptyObject, SearchQuerySchema>,
+    req: AuthTypedRequest<
+      EmptyObject,
+      undefined,
+      EmptyObject,
+      SearchQuerySchema
+    >,
     res: Response
   ) => {
     const { searchQuery, page } = req.query;
     if (!searchQuery || searchQuery.trim() === "") {
       return res
         .status(200)
-        .json(new ApiResponse(200, [], "Videos fetched successfully"));
+        .json(
+          new ApiResponse(
+            200,
+            { res: [], hasNextPage: false },
+            "Videos fetched successfully"
+          )
+        );
     }
     const searchHash = crypto
       .createHash("md5")
@@ -266,7 +277,7 @@ const searchVideos = asyncHandler(
       .digest("hex");
     const searchCoalesceKey = `search:video:<${searchHash}{${page}}>`;
     const response = await coalesceSearchRequest(searchCoalesceKey, () =>
-      videoSearch(searchQuery ?? "", searchHash, page)
+      videoSearch(searchQuery, searchHash, page)
     );
 
     return res
