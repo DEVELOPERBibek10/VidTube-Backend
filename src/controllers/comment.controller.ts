@@ -1,5 +1,4 @@
 import type { Response } from "express";
-import { Types } from "mongoose";
 import {
   createComment,
   deleteComment,
@@ -7,7 +6,6 @@ import {
   updateComment,
 } from "../services/comment.service.js";
 import type { AuthTypedRequest, EmptyObject } from "../types/request.js";
-import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import type {
@@ -100,14 +98,10 @@ const editComment = asyncHandler(
 
 const removeComment = asyncHandler(
   async (
-    req: AuthTypedRequest<undefined, undefined, DeleteCommentSchema>,
+    req: AuthTypedRequest<EmptyObject, undefined, DeleteCommentSchema>,
     res: Response
   ) => {
     const { commentId } = req.params;
-
-    if (!Types.ObjectId.isValid(commentId)) {
-      throw new ApiError(400, "BAD_REQUEST", "Invalid commentId");
-    }
 
     await deleteComment(commentId, req.user._id);
 
