@@ -6,7 +6,7 @@ import type {
   VideoDocument,
   PaginatedVideoDocument,
 } from "../types/Services/video.js";
-import { deleteVideoFromCloudinary, uploadFile } from "../utils/cloudinary.js";
+import { deleteVideoFromCloudinary, uploadFile, verifyCloudinaryResponse } from "../utils/cloudinary.js";
 import { Video } from "../models/video.model.js";
 import mongoose from "mongoose";
 import { redisClientCache } from "../configs/redis.js";
@@ -16,8 +16,8 @@ import type { WatchHistoryDocument } from "../types/Services/watchHistory.js";
 import { cleanUpQueue } from "../queues/cleanUp.queue.js";
 import { VideoDeletionStatus } from "../types/Model/Video.js";
 
-function getSignature() {
-  const folder = "vidtube/videos";
+function getSignature(userId: string) {
+  const folder = `vidtube/videos/${userId}`;
   const timestamp = Math.round(new Date().getTime() / 1000);
 
   const signature = cloudinary.utils.api_sign_request(
@@ -28,38 +28,63 @@ function getSignature() {
   if (signature.length === 0) {
     throw new ApiError(
       500,
-      "INTERNAL_SERVER_ERROR",
+      "VIDEO_SIGNATURE_GENERATION_FAILED",
       "Failed to generate the video signature"
     );
   }
   return { signature, timestamp, folder };
 }
 
-async function upload(videoDoc: VideoUpload) {
+async function upload(videoDoc: VideoUpload, userId: string) {
   const {
     title,
     description,
     owner,
     isPublished,
-    videoUrl,
-    videoPublicId,
-    duration,
+    publicId,
+    version,
     thumbnailLocalPath,
+    signature
   } = videoDoc;
+
+  const isValidSignature = verifyCloudinaryResponse(publicId, version, signature);
+  if (!isValidSignature) {
+    throw new ApiError(
+      401,
+      "INVALID_VIDEO_SIGNATURE",
+      "The provided video signature is invalid."
+    );
+  }
+
   const thumbnail = await uploadFile(thumbnailLocalPath);
 
   try {
+    const { secure_url, public_id, duration } = await cloudinary.api.resource(publicId, {
+      resource_type: "video",
+    }) as {
+      secure_url: string;
+      public_id: string;
+      duration: number;
+    };
+    const expectedPrefix = `vidtube/videos/${userId}`;
+    if (!public_id.startsWith(expectedPrefix)) {
+      throw new ApiError(
+        400,
+        "INVALID_VIDEO_PUBLIC_ID",
+        "The provided video public ID is invalid."
+      );
+    }
     const video = await Video.create({
       title,
       description,
       owner,
       isPublished,
       videoFile: {
-        url: videoUrl,
-        publicId: videoPublicId,
+        url: secure_url,
+        publicId: public_id,
       },
       thumbnail: {
-        url: thumbnail.url,
+        url: thumbnail.secure_url,
         publicId: thumbnail.public_id,
       },
       duration,
@@ -83,12 +108,11 @@ async function upload(videoDoc: VideoUpload) {
 
     return createdVideo;
   } catch (error: unknown) {
-    await deleteVideoFromCloudinary(videoPublicId, thumbnail.public_id).catch(
+    await deleteVideoFromCloudinary(publicId, thumbnail.public_id).catch(
       (err: unknown) => {
         console.error(
           "Cleanup Error (Cloudinary deletion failed):",
-          err instanceof Error || err instanceof ApiError ? err.message : err
-        );
+          err instanceof Error || err instanceof ApiError ? err.message : err);
       }
     );
 
@@ -127,7 +151,11 @@ async function updateVideoInfo(
   );
 
   if (!updatedVideoDetail || !updatedVideoDetail._id) {
-    throw new ApiError(404, "NOT_FOUND", "Video not found or unauthorized");
+    throw new ApiError(
+      404,
+      "VIDEO_NOT_FOUND",
+      "Video not found or unauthorized"
+    );
   }
 
   return updatedVideoDetail;
@@ -141,7 +169,7 @@ async function reviseThumbnail(videoId: string, userId: string) {
   if (!video) {
     throw new ApiError(
       404,
-      "NOT_FOUND",
+      "VIDEO_NOT_FOUND",
       "Video not found to update thumbnail."
     );
   }
@@ -166,7 +194,11 @@ async function reviseThumbnail(videoId: string, userId: string) {
   );
 
   if (!updatedVideo) {
-    throw new ApiError(404, "NOT_FOUND", "Video not found or unauthorized");
+    throw new ApiError(
+      404,
+      "VIDEO_NOT_FOUND",
+      "Video not found or unauthorized"
+    );
   }
 
   return updatedVideo;
@@ -185,7 +217,11 @@ async function removeVideo(videoId: string, owner: string): Promise<void> {
   );
 
   if (!video) {
-    throw new ApiError(404, "NOT_FOUND", "Video not found");
+    throw new ApiError(
+      404,
+      "VIDEO_NOT_FOUND",
+      "Video not found or unauthorized"
+    );
   }
 
   await cleanUpQueue.add(
@@ -292,12 +328,12 @@ async function getVideo(
   });
 
   if (!video || video.length === 0) {
-    throw new ApiError(404, "NOT_FOUND", "Video not found");
+    throw new ApiError(404, "VIDEO_NOT_FOUND", "Video not found");
   }
 
   const videoDoc = video[0];
   if (!videoDoc) {
-    throw new ApiError(404, "NOT_FOUND", "Video not found");
+    throw new ApiError(404, "VIDEO_NOT_FOUND", "Video not found");
   }
 
   const response: VideoDocument = {
@@ -335,6 +371,7 @@ async function getEveryVideo(videoId?: string, userId?: string) {
       $match: {
         isPublished: true,
         owner: new mongoose.Types.ObjectId(userId),
+        deletedAt: null,
       },
     });
   } else {
