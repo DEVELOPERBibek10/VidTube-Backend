@@ -1,5 +1,6 @@
 import { v2 as cloudinary } from "cloudinary";
 import type { UploadApiResponse, UploadApiOptions } from "cloudinary";
+import crypto from "crypto";
 import fs from "fs";
 import { ApiError } from "./ApiError.js";
 
@@ -20,8 +21,8 @@ const uploadFile = async (
     overwrite: false,
   };
 
-  if (publicId!.trim()) {
-    options.public_id = publicId!.trim();
+  if (publicId && publicId.trim()) {
+    options.public_id = publicId.trim();
     options.overwrite = true;
   }
 
@@ -133,4 +134,14 @@ const deleteVideoFromCloudinary = async (
   }
 };
 
-export { uploadFile, deleteFile, deleteVideoFromCloudinary };
+function verifyCloudinaryResponse(publicId: string, version: string | number, recievedSignature: string): boolean {
+  const payload = `public_id=${publicId}&version=${version}${process.env.CLOUDINARY_API_SECRET}`;
+  const expectedSignature = crypto.createHash("sha1").update(payload).digest("hex");
+
+  const expectedBuffer = Buffer.from(expectedSignature, "utf-8");
+  const receivedBuffer = Buffer.from(recievedSignature, "utf-8");
+
+  return (expectedBuffer.length === receivedBuffer.length) && crypto.timingSafeEqual(expectedBuffer, receivedBuffer);
+}
+
+export { uploadFile, deleteFile, deleteVideoFromCloudinary, verifyCloudinaryResponse };
