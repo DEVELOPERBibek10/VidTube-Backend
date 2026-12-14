@@ -30,7 +30,7 @@ import { coalesceSearchRequest } from "../utils/coalesce.js";
 
 const getVideoSignature = asyncHandler(
   (req: AuthTypedRequest<undefined>, res: Response) => {
-    const { signature, timestamp, folder } = getSignature();
+    const { signature, timestamp, folder } = getSignature(req.user._id);
 
     return res.status(200).json(
       new ApiResponse(
@@ -57,9 +57,9 @@ const uploadVideo = asyncHandler(
       title,
       description,
       isPublished,
-      videoUrl,
-      videoPublicId,
-      duration,
+      version,
+      publicId,
+      signature,
     } = req.body;
 
     const thumbnailLocalPath = req.file.path;
@@ -76,11 +76,11 @@ const uploadVideo = asyncHandler(
       description,
       owner: req.user._id,
       isPublished,
-      videoUrl,
-      videoPublicId,
-      duration,
       thumbnailLocalPath,
-    });
+      signature,
+      version,
+      publicId,
+    }, req.user._id);
 
     return res
       .status(201)
@@ -275,7 +275,7 @@ const searchVideos = asyncHandler(
       .createHash("md5")
       .update(searchQuery)
       .digest("hex");
-    const searchCoalesceKey = `search:video:<${searchHash}{${page}}>`;
+    const searchCoalesceKey = `search:video:<${searchHash}>`;
     const response = await coalesceSearchRequest(searchCoalesceKey, () =>
       videoSearch(searchQuery, searchHash, page)
     );
