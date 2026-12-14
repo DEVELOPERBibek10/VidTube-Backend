@@ -9,7 +9,6 @@ export interface DecodedToken extends JwtPayload {
   _id: string;
   email: string;
   username: string;
-  fullName: string;
 }
 
 export const verifyJWT = asyncHandler(async function <
@@ -31,7 +30,7 @@ export const verifyJWT = asyncHandler(async function <
     const user = await User.findById(decodedToken._id);
 
     if (!user) {
-      throw new ApiError(404, "NOT_FOUND", "User not found!");
+      throw new ApiError(404, "USER_NOT_FOUND", "User not found!");
     }
 
     req.user = user;
