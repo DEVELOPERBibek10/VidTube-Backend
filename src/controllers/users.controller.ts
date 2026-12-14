@@ -89,7 +89,7 @@ const refreshAccessToken = asyncHandler(
     if (!incomingRefreshToken) {
       throw new ApiError(
         401,
-        "UNAUTHORIZED_REQUEST",
+        "UNAUTHORIZED",
         "No refresh token provided"
       );
     }
@@ -202,8 +202,13 @@ const updateCoverImage = asyncHandler(
   ) => {
     const coverImageLocalFile = req.file.path;
 
-    if (!coverImageLocalFile)
-      throw new ApiError(400, "Cover image is required.");
+    if (!coverImageLocalFile) {
+      throw new ApiError(
+        400,
+        "MISSING_REQUIRED_FIELD",
+        "Cover image is required."
+      );
+    }
 
     const updatedUser = await updateCover(
       coverImageLocalFile,
