@@ -73,7 +73,7 @@ async function getAllComments(commentQuery: GetAllComments) {
         pipeline: [
           {
             $project: {
-              _id: 1,
+              _id: 0,
               username: 1,
               avatar: 1,
             },
