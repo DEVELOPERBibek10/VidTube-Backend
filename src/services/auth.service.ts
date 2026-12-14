@@ -35,7 +35,7 @@ async function register(user: Register) {
   if (existingUser) {
     throw new ApiError(
       409,
-      "ALREADY_EXISTS",
+      "USER_ALREADY_EXISTS",
       "A user with this email or username already exists."
     );
   }
@@ -111,7 +111,7 @@ async function renewAccessToken(incomingRefreshToken: string) {
   const user = await User.findById(decodedToken._id).select("+refreshToken");
 
   if (!user) {
-    throw new ApiError(404, "NOT_FOUND", "User does not exist.");
+    throw new ApiError(404, "USER_NOT_FOUND", "User does not exist.");
   }
 
   if (incomingRefreshToken !== user.refreshToken) {
