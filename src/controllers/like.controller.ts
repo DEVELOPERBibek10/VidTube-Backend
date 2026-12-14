@@ -40,7 +40,7 @@ const toggleLikeOnVideo = asyncHandler(
       ) {
         throw new ApiError(
           503,
-          "LIKE_FAILED",
+          "VIDEO_LIKE_FAILED",
           "Unable to like this video. Please try again."
         );
       }
@@ -80,7 +80,7 @@ const toggleLikeOnComment = asyncHandler(
       ) {
         throw new ApiError(
           503,
-          "LIKE_FAILED",
+          "COMMENT_LIKE_FAILED",
           "Unable to like this comment. Please try again."
         );
       }
