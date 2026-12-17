@@ -17,7 +17,7 @@ async function updateInfo(userId: string | Types.ObjectId, fullName: string) {
   ).lean();
 
   if (!updatedUser) {
-    throw new ApiError(404, "NOT_FOUND", "User not found");
+    throw new ApiError(404, "USER_NOT_FOUND", "User not found");
   }
 
   return updatedUser;
@@ -42,7 +42,7 @@ async function updateProfileImage(
   ).lean();
 
   if (!updatedUser) {
-    throw new ApiError(404, "NOT_FOUND", "User not found");
+    throw new ApiError(404, "USER_NOT_FOUND", "User not found");
   }
 
   return updatedUser;
@@ -67,7 +67,11 @@ async function updateCover(
   ).lean();
 
   if (!updatedUser) {
-    throw new ApiError(404, "NOT_FOUND", "User not found");
+    throw new ApiError(
+      404,
+      "USER_NOT_FOUND",
+      "User does not exist or unauthorized"
+    );
   }
 
   return updatedUser;
@@ -134,7 +138,6 @@ async function getProfile(
           url: 1,
           publicId: 1,
         },
-        email: 1,
       },
     },
   ]);
