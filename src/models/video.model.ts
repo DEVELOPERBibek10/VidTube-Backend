@@ -11,6 +11,7 @@ const videoSchema = new Schema<IVideo>(
       publicId: {
         type: String,
         required: true,
+        unique: true,
       },
     },
     thumbnail: {
@@ -21,6 +22,7 @@ const videoSchema = new Schema<IVideo>(
       publicId: {
         type: String,
         required: true,
+        unique: true,
       },
     },
     title: {
