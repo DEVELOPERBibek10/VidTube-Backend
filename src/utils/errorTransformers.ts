@@ -7,23 +7,33 @@ import type { ZodError } from "zod";
 export const handleMongoDuplicateKey = (
   err: mongo.MongoServerError
 ): ApiError => {
-  let duplicatedFields: string[] = [];
-  if (err.keyValue && typeof err.keyValue === "object") {
-    duplicatedFields = Object.keys(err.keyValue as object);
-  } else {
-    const match = (err.message || "").match(/index:\s+([\w.]+?)_/i);
-    if (match && match.length !== 0 && match[1]) duplicatedFields = [match[1]];
-  }
+  const keyValue: unknown = err.keyValue;
+  const keyPattern: unknown = err.keyPattern;
+  const source =
+    keyValue && typeof keyValue === "object"
+      ? keyValue
+      : keyPattern && typeof keyPattern === "object"
+        ? keyPattern
+        : null;
+
+  const duplicatedFields =
+    source && !Array.isArray(source)
+      ? [...new Set(Object.keys(source))]
+      : [];
+
   if (duplicatedFields.length === 0) {
     return new ApiError(
       409,
       "DUPLICATE_KEY_ERROR",
-      "A record with these credentials already exists.",
-      ["Resource conflict detected."]
+      "A record with the supplied unique value already exists."
     );
   }
 
-  const parsedErrors = duplicatedFields.map((f) => `${f} must be unique`);
+  const parsedErrors: Array<{ field: string; message: string }> =
+    duplicatedFields.map((field) => ({
+      field,
+      message: `${field} must be unique`,
+    }));
 
   return new ApiError(
     409,

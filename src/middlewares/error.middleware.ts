@@ -7,7 +7,7 @@ import {
   handleMulterError,
   handleCastError,
   handleParseError,
-  handleMongooseValidationError,
+  handleMongooseValidationError
 } from "../utils/errorTransformers.js";
 import type { GlobalError } from "../types/Error/GobalError.js";
 import { HttpError } from "http-errors";
@@ -35,6 +35,7 @@ const globalErrorHandler = (
     err.type === "string"
   )
     error = handleParseError(err);
+
 
   let apiError: ApiError;
   if (!(error instanceof ApiError)) {
