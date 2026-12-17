@@ -55,6 +55,7 @@ async function getWatchHistory(userId: string, historyId?: string | null) {
               pipeline: [
                 {
                   $project: {
+                    _id: 0,
                     avatar: 1,
                     username: 1,
                   },
