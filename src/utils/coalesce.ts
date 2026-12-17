@@ -17,12 +17,12 @@ type SearchResult = {
 
 const inFlightRequests = new Map<
   string,
-  Promise<SearchResult["video"] | SearchResult["user"]>
+  Promise<SearchResult["video" | "user"]>
 >();
 
 export async function coalesceSearchRequest(
   key: string,
-  searchFn: () => Promise<SearchResult["video"] | SearchResult["user"]>
+  searchFn: () => Promise<SearchResult["video" | "user"]>
 ) {
   if (inFlightRequests.has(key)) {
     return inFlightRequests.get(key);
