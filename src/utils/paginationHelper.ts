@@ -1,6 +1,6 @@
 interface Paginable {
-  paginationToken?: string;
   _id?: string;
+  paginationToken?: string;
 }
 
 export function paginationHelper<T extends Paginable>(
