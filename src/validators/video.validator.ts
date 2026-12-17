@@ -15,22 +15,18 @@ export const videoRequestSchema = z.object({
       .trim()
       .max(300, { error: "Description must be less than 300 characters" })
       .optional(),
-
-    videoUrl: z.string().trim().min(1, { error: "Video url is required." }),
-
-    videoPublicId: z
+    version: z.string().trim().min(1, { error: "Version is required." }),
+    publicId: z
       .string()
       .trim()
       .min(1, { error: "Public Id is required." }),
 
-    duration: z.coerce
-      .number({ error: "Video duration must be a valid number." })
-      .min(1, { error: "Video duration must be at least 1." }),
     isPublished: z
       .enum(["true", "false"], {
         error: "Please provide a valid status",
       })
       .transform((val) => val === "true"),
+    signature: z.string().trim().min(1, { error: "Signature is required." }),
   }),
   file: multerFileSchema,
 });

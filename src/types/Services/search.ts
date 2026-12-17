@@ -9,6 +9,7 @@ export interface VideoTitleSuggestion {
 }
 
 export interface UserSearchResult {
+  _id: string;
   username: string;
   avatar: {
     url: string;
