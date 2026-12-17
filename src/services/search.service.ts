@@ -1,19 +1,77 @@
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import { User } from "../models/user.model.js";
 import mongoose from "mongoose";
-import crypto from "crypto";
 import getVectorEmbedding from "../utils/vectorEmbedding.js";
 import { Video } from "../models/video.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { redisClientCache } from "../configs/redis.js";
 import { paginationHelper } from "../utils/paginationHelper.js";
-import type { MongoId } from "../types/id.js";
 import type {
   UserSearchResult,
-  VideoSearchResponse,
+  VideoSearchResult,
 } from "../types/Services/search.js";
-import type { IVideo } from "../types/Model/Video.js";
 
+async function getSearchedVideos(videoIds: string[]) {
+  const videos: VideoSearchResult[] = await Video.aggregate([
+    {
+      $match: {
+        _id: { $in: videoIds.map((id) => new Types.ObjectId(id)) },
+        isPublished: true,
+        deletedAt: null,
+      },
+    },
+    {
+      $lookup: {
+        from: "users",
+        localField: "owner",
+        foreignField: "_id",
+        as: "creator",
+        pipeline: [
+          {
+            $project: {
+              _id: 0,
+              username: 1,
+              avatar: {
+                url: 1,
+                publicId: 1,
+              },
+            },
+          },
+        ],
+      },
+    },
+    {
+      $unwind: {
+        path: "$creator",
+      },
+    },
+    {
+      $project: {
+        _id: 1,
+        title: 1,
+        description: 1,
+        duration: 1,
+        views: 1,
+        videoFile: 1,
+        thumbnail: 1,
+        creator: 1,
+        createdAt: 1,
+      },
+    },
+  ]);
+  if (videos && videos.length === 0) {
+    return [];
+  }
+  const cpyVideos = new Map<string, VideoSearchResult>();
+  for (const video of videos) {
+    cpyVideos.set(String(video._id), video);
+  }
+  const response = videoIds
+    .map((id) => cpyVideos.get(id))
+    .filter((video): video is VideoSearchResult => video !== undefined);
+
+  return response;
+}
 async function userSuggestions(username: string): Promise<string[]> {
   const users: Array<{ username: string; score: number }> =
     await User.aggregate([
@@ -46,14 +104,10 @@ async function userSuggestions(username: string): Promise<string[]> {
 }
 
 async function userSearch(
-  userId: string | Types.ObjectId,
+  userId: string,
   username?: string,
   pageToken?: string
-): Promise<{
-  data: UserSearchResult[];
-  nextCursor: string | Types.ObjectId | null;
-  hasNextPage: boolean;
-}> {
+) {
   const limit = 15;
   const result = await User.aggregate([
     {
@@ -148,105 +202,97 @@ async function videoTitleSuggestions(title: string): Promise<string[]> {
 
   return results;
 }
+
 async function videoSearch(
-  userId: MongoId,
-  searchQuery?: string,
-  queryHash?: string,
+  searchQuery: string,
+  searchHash: string,
   page = 1
-): Promise<VideoSearchResponse> {
-  const searchHash =
-    queryHash ??
-    (searchQuery
-      ? crypto.createHash("md5").update(searchQuery).digest("hex")
-      : "");
-  const searchKey = `search:${userId as string}:${searchHash}`;
-  const redisClient = redisClientCache;
-  const exists = await redisClient.exists(searchKey);
-  const vectorLimit = 60;
+): Promise<{
+  res: VideoSearchResult[];
+  hasNextPage: boolean;
+}> {
+  const searchKey = `search:<${searchHash}>`;
   const start = (page - 1) * 20;
   const end = start + 19;
   let videoIds: string[];
+  videoIds = await redisClientCache.lrange(searchKey, start, end);
 
-  if (exists) {
-    videoIds = await redisClient.lrange(searchKey, start, end + 1);
-  } else if (!exists && searchQuery) {
-    const videoEmbeddig = await getVectorEmbedding(searchQuery);
-    const videos: Array<{ _id: MongoId }> = await Video.aggregate([
-      {
-        $vectorSearch: {
-          index: "video_title_index",
-          path: "title_embedding",
-          queryVector: videoEmbeddig,
-          numCandidates: vectorLimit * 10,
-          limit: vectorLimit,
-          filter: { isPublished: { $eq: true } },
+  if (videoIds.length === 0 && page === 1) {
+    try {
+      const videoEmbeddig = await getVectorEmbedding(searchQuery);
+      const videos: Array<{ _id: string }> = await Video.aggregate([
+        {
+          $vectorSearch: {
+            index: "video_title_index",
+            path: "title_embedding",
+            queryVector: videoEmbeddig,
+            numCandidates: 60 * 10,
+            limit: 60,
+            filter: { isPublished: { $eq: true }, deletedAt: { $eq: null } },
+          },
         },
-      },
 
-      {
-        $project: {
-          _id: 1,
+        {
+          $project: {
+            _id: 1,
+          },
         },
-      },
-    ]);
-    if (videos.length === 0) {
-      return {
-        videos: [],
-        nextCursor: "",
-        hasNextPage: false,
-      };
-    }
-    videoIds = videos.map((video) => String(video._id));
-    const pipeline = redisClient
-      .pipeline()
-      .rpush(searchKey, ...videoIds)
-      .expire(searchKey, 600);
-
-    const result = await pipeline.exec();
-
-    result?.forEach(([err], index) => {
-      if (err) {
-        console.error(`Redis pipeline command ${index} failed: ${err.message}`);
-        throw new ApiError(
-          500,
-          "INTERNAL_SERVER_ERROR",
-          "Unable to process search results at the moment. Please try again later."
-        );
+      ]);
+      if (videos && videos.length === 0) {
+        return {
+          res: [],
+          hasNextPage: false,
+        };
       }
-    });
-  } else {
+      videoIds = videos.map((video) => String(video._id));
+      const multi = redisClientCache
+        .multi()
+        .del(searchKey)
+        .rpush(searchKey, ...videoIds)
+        .expire(searchKey, 600);
+
+      const result = await multi.exec();
+
+      result?.forEach(([err], index) => {
+        if (err) {
+          console.error(
+            `Redis pipeline command ${index} failed: ${err.message}`
+          );
+          throw new ApiError(
+            500,
+            "SEARCH_FAILED",
+            "Unable to process search results at the moment. Please try again later."
+          );
+        }
+      });
+      videoIds = await redisClientCache.lrange(searchKey, start, end + 1);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      console.error("Error during video search:", error);
+      throw new ApiError(
+        500,
+        "SEARCH_FAILED",
+        "Unable to process search results at the moment. Please try again later."
+      );
+    }
+  } else if (videoIds.length === 0 && page > 1 && page <= 3) {
+    throw new ApiError(
+      409,
+      "SEARCH_CONTEXT_EXPIRED",
+      "No more results available for the given search query."
+    );
+  } else if (videoIds.length === 0 && page > 3) {
     return {
-      videos: [],
-      nextCursor: "",
+      res: [],
       hasNextPage: false,
     };
   }
-  const areVideosLeft = videoIds.length > 20;
-  if (areVideosLeft) {
-    videoIds = videoIds.slice(start, end + 1);
-  }
-  const videos = await Video.find({
-    _id: {
-      $in: videoIds,
-    },
-    deletedAt: null,
-  });
-  if (videos.length === 0) {
-    return {
-      videos: [],
-      nextCursor: "",
-      hasNextPage: false,
-    };
-  }
-  const cpyVideos = new Map<string, IVideo>();
-  for (const video of videos) {
-    cpyVideos.set(String(video._id), video);
-  }
-  const response = videoIds.map((id) => cpyVideos.get(id));
+  const response = await getSearchedVideos(videoIds);
   return {
-    videos: response as IVideo[],
-    nextCursor: searchHash,
-    hasNextPage: areVideosLeft,
+    res: response,
+    hasNextPage: videoIds.length > 20,
   };
 }
 
