@@ -123,7 +123,18 @@ async function getUserPlaylists(
   );
 
   const result = await User.aggregate<UserPlaylistsAggregationResult>(pipeline);
-  return paginationHelper(result[0]?.playlists || [], 10, false);
+  if (!result || result.length === 0) {
+    throw new ApiError(
+      404,
+      "USER_NOT_FOUND",
+      "User not found or has no playlists."
+    );
+  }
+  const playlists = (result[0]?.playlists || []).map((playlist) => ({
+    ...playlist,
+    _id: playlist._id.toString(),
+  }));
+  return paginationHelper(playlists, 10, false);
 }
 
 async function getPlaylistById(userId: string, playlistId: string) {
