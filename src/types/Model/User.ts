@@ -1,5 +1,7 @@
+import type mongoose from "mongoose";
+
 export interface IUser {
-  _id: string;
+  _id: mongoose.Types.ObjectId;
   username: string;
   email: string;
   fullName: string;
@@ -25,4 +27,4 @@ export interface IUserMethods {
   generateRefreshToken(): string;
 }
 
-export interface IUserDocument extends IUser, IUserMethods {}
+export interface IUserDocument extends IUser, IUserMethods { }
