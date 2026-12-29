@@ -1,5 +1,5 @@
 import mongoose, { Schema } from "mongoose";
-import { VideoDeletionStatus, type IVideo } from "../types/Model/Video.js";
+import { VideoDeletionStatus, VideoProcessingStatus, type IVideo } from "../types/Model/Video.js";
 
 const videoSchema = new Schema<IVideo>(
   {
@@ -32,10 +32,6 @@ const videoSchema = new Schema<IVideo>(
     description: {
       type: String,
     },
-    duration: {
-      type: Number,
-      required: true,
-    },
     views: {
       type: Number,
       default: 0,
@@ -48,6 +44,12 @@ const videoSchema = new Schema<IVideo>(
       type: Schema.Types.ObjectId,
       ref: "User",
     },
+    duration: {
+      type: Number,
+      required: function (this: IVideo) {
+        return this.processingStatus === VideoProcessingStatus.COMPLETED;
+      },
+    },
     likes: {
       type: Number,
       default: 0,
@@ -59,6 +61,15 @@ const videoSchema = new Schema<IVideo>(
     deletedAt: {
       type: Date,
       default: null,
+    },
+    processedAt: {
+      type: Date,
+      default: Date.now,
+    },
+    processingStatus: {
+      type: String,
+      enum: Object.values(VideoProcessingStatus),
+      default: VideoProcessingStatus.PENDING,
     },
     deletionStatus: {
       type: String,
