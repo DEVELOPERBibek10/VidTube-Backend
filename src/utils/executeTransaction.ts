@@ -7,39 +7,46 @@ export async function executeTransaction<T>(
     maxRetries?: number;
     retryDelay?: number;
   }
-) {
+): Promise<T> {
   const { maxRetries = 3, retryDelay = 1000 } = options || {};
 
-  let lastError: unknown = null;
+  if (!Number.isInteger(maxRetries) || maxRetries < 0) {
+    throw new RangeError("maxRetries must be a non-negative integer");
+  }
 
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+  let retries = 0;
+  while (true) {
+    let session: mongoose.ClientSession | undefined;
     try {
-      const result = await mongoose.connection.transaction(
-        (session) => transactionFn(session),
+      const activeSession = await mongoose.startSession();
+      session = activeSession;
+      return await activeSession.withTransaction(
+        () => transactionFn(activeSession),
         {
           readPreference: "primary",
           readConcern: { level: "snapshot" },
           writeConcern: { w: "majority" },
         }
       );
-      return result;
     } catch (error: unknown) {
-      lastError = error;
       if (
-        error instanceof MongoServerError &&
-        isRetryableError(error) &&
-        attempt < maxRetries
+        !(error instanceof MongoServerError) ||
+        !isRetryableError(error) ||
+        retries >= maxRetries
       ) {
-        console.error(
-          `Transaction attempt ${attempt} failed, reason: ${error.message}, Retrying...`
-        );
-        await delay(retryDelay * attempt);
-        continue;
+        throw error;
       }
-      throw error;
+
+      console.error(
+        `Transaction attempt ${retries + 1} failed, reason: ${error.message}, Retrying...`
+      );
+    } finally {
+      await session?.endSession();
     }
+
+    retries++;
+    await delay(retryDelay * retries);
   }
-  throw lastError;
 }
 
 function isRetryableError(error: MongoServerError): boolean {
