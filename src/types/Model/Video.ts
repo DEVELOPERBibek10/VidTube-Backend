@@ -7,6 +7,13 @@ export enum VideoDeletionStatus {
   FAILED = "failed",
 }
 
+export enum VideoProcessingStatus {
+  PENDING = "pending",
+  PROCESSING = "processing",
+  COMPLETED = "completed",
+  FAILED = "failed",
+}
+
 export interface IVideo {
   videoFile: {
     url: string;
@@ -25,6 +32,8 @@ export interface IVideo {
   likes: number;
   comments: number;
   deletedAt: Date | null;
+  processedAt: Date;
+  processingStatus: VideoProcessingStatus;
   deletionStatus: VideoDeletionStatus;
   title_embedding: number[];
   createdAt: Date;
