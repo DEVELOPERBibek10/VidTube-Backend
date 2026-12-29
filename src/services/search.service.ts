@@ -10,6 +10,8 @@ import type {
   UserSearchResult,
   VideoSearchResult,
 } from "../types/Services/search.js";
+import type { mongoId } from "../types/mongoId.js";
+import { VideoProcessingStatus } from "../types/Model/Video.js";
 
 async function getSearchedVideos(videoIds: string[]) {
   const videos: VideoSearchResult[] = await Video.aggregate([
@@ -104,7 +106,7 @@ async function userSuggestions(username: string): Promise<string[]> {
 }
 
 async function userSearch(
-  userId: string,
+  userId: mongoId,
   username?: string,
   pageToken?: string
 ) {
@@ -172,31 +174,46 @@ async function userSearch(
 }
 
 async function videoTitleSuggestions(title: string): Promise<string[]> {
-  const videos: Array<{ title: string; score: number }> = await Video.aggregate(
-    [
-      {
-        $search: {
-          index: "title_index",
-          autocomplete: {
-            query: title,
-            path: "title",
-            tokenOrder: "sequential",
-            fuzzy: {
-              maxEdits: 2,
+  const videos = await Video.aggregate<{ title: string; score: number }>([
+    {
+      $search: {
+        index: "title_index",
+        compound: {
+          must: [
+            {
+              autocomplete: {
+                query: title,
+                path: "title",
+                tokenOrder: "sequential",
+                fuzzy: {
+                  maxEdits: 1,
+                  prefixLength: 1,
+                },
+              },
             },
-          },
+          ],
+          filter: [
+            { equals: { path: "isPublished", value: true } },
+            {
+              equals: {
+                path: "processingStatus",
+                value: VideoProcessingStatus.COMPLETED,
+              },
+            },
+          ],
+          mustNot: [{ exists: { path: "deletedAt" } }],
         },
       },
-      {
-        $project: {
-          _id: 0,
-          title: 1,
-          score: { $meta: "searchScore" },
-        },
+    },
+    { $limit: 10 },
+    {
+      $project: {
+        _id: 0,
+        title: 1,
+        score: { $meta: "searchScore" },
       },
-      { $limit: 10 },
-    ]
-  );
+    },
+  ]);
 
   const results = videos.length !== 0 ? videos.map((res) => res.title) : [];
 
