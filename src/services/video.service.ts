@@ -1,4 +1,4 @@
-import { v2 as cloudinary } from "cloudinary";
+import { v2 as cloudinary, type UploadApiResponse } from "cloudinary";
 import { ApiError } from "../utils/ApiError.js";
 import type {
   VideoUpdate,
@@ -14,10 +14,16 @@ import { WatchHistory } from "../models/watchHistory.model.js";
 import { paginationHelper } from "../utils/paginationHelper.js";
 import type { WatchHistoryDocument } from "../types/Services/watchHistory.js";
 import { cleanUpQueue } from "../queues/cleanUp.queue.js";
-import { VideoDeletionStatus } from "../types/Model/Video.js";
+import { VideoDeletionStatus, VideoProcessingStatus } from "../types/Model/Video.js";
+import { uploadProcessingQueue } from "../queues/uploadProcessing.queue.js";
+import type { mongoId } from "../types/mongoId.js";
 
-function getSignature(userId: string) {
-  const folder = `vidtube/videos/${userId}`;
+interface VideoExplicitResponse extends UploadApiResponse {
+  duration?: number;
+}
+
+function getSignature(userId: mongoId) {
+  const folder = `vidtube/videos/${String(userId)}`;
   const timestamp = Math.round(new Date().getTime() / 1000);
 
   const signature = cloudinary.utils.api_sign_request(
@@ -35,7 +41,7 @@ function getSignature(userId: string) {
   return { signature, timestamp, folder };
 }
 
-async function upload(videoDoc: VideoUpload, userId: string) {
+async function upload(videoDoc: VideoUpload, userId: mongoId) {
   const {
     title,
     description,
@@ -59,14 +65,11 @@ async function upload(videoDoc: VideoUpload, userId: string) {
   const thumbnail = await uploadFile(thumbnailLocalPath);
 
   try {
-    const { secure_url, public_id, duration } = await cloudinary.api.resource(publicId, {
+    const { secure_url, public_id, duration } = await cloudinary.uploader.explicit(publicId, {
       resource_type: "video",
-    }) as {
-      secure_url: string;
-      public_id: string;
-      duration: number;
-    };
-    const expectedPrefix = `vidtube/videos/${userId}`;
+      type: "authenticated",
+    }) as VideoExplicitResponse;
+    const expectedPrefix = `vidtube/videos/${String(userId)}`;
     if (!public_id.startsWith(expectedPrefix)) {
       throw new ApiError(
         400,
@@ -74,6 +77,7 @@ async function upload(videoDoc: VideoUpload, userId: string) {
         "The provided video public ID is invalid."
       );
     }
+
     const video = await Video.create({
       title,
       description,
@@ -87,8 +91,11 @@ async function upload(videoDoc: VideoUpload, userId: string) {
         url: thumbnail.secure_url,
         publicId: thumbnail.public_id,
       },
-      duration,
+      processingStatus: duration ? VideoProcessingStatus.COMPLETED : VideoProcessingStatus.PENDING,
+      duration: duration && duration,
+      processedAt: Date.now(),
     });
+
 
     const createdVideo = {
       _id: video._id,
@@ -106,6 +113,14 @@ async function upload(videoDoc: VideoUpload, userId: string) {
       duration: video.duration,
     };
 
+    if (video.duration == undefined) {
+      await uploadProcessingQueue.add(
+        "process-video",
+        { videoId: video._id.toString() },
+        { jobId: `process-video-${video._id.toString()}` }
+      );
+    }
+
     return createdVideo;
   } catch (error: unknown) {
     await deleteVideoFromCloudinary(publicId, thumbnail.public_id).catch(
@@ -122,7 +137,7 @@ async function upload(videoDoc: VideoUpload, userId: string) {
 
 async function updateVideoInfo(
   videoId: string,
-  owner: string,
+  owner: mongoId,
   updateData: VideoUpdate
 ) {
   const { title, description, isPublished } = updateData;
@@ -161,7 +176,7 @@ async function updateVideoInfo(
   return updatedVideoDetail;
 }
 
-async function reviseThumbnail(videoId: string, userId: string) {
+async function reviseThumbnail(videoId: string, userId: mongoId) {
   const video = await Video.findById(videoId)
     .select("thumbnail.publicId thumbnail.url")
     .lean();
@@ -204,7 +219,7 @@ async function reviseThumbnail(videoId: string, userId: string) {
   return updatedVideo;
 }
 
-async function removeVideo(videoId: string, owner: string): Promise<void> {
+async function removeVideo(videoId: string, owner: mongoId): Promise<void> {
   const video = await Video.findOneAndUpdate(
     { _id: videoId, owner, deletedAt: null },
     {
@@ -233,9 +248,9 @@ async function removeVideo(videoId: string, owner: string): Promise<void> {
 
 async function getVideo(
   videoId: string,
-  userId: string
+  userId: mongoId
 ): Promise<VideoDocument> {
-  const cacheKey = `video:<${videoId}:${userId}>`;
+  const cacheKey = `video:<${videoId}:${String(userId)}>`;
   const cachedVideo = await redisClientCache.get(cacheKey);
   if (cachedVideo) {
     return JSON.parse(cachedVideo) as VideoDocument;
