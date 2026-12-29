@@ -1,11 +1,11 @@
-import type { Types } from "mongoose";
 import { User } from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { uploadFile } from "../utils/cloudinary.js";
 import mongoose from "mongoose";
 import type { UserProfile } from "../types/Services/user.js";
+import type { mongoId } from "../types/mongoId.js";
 
-async function updateInfo(userId: string | Types.ObjectId, fullName: string) {
+async function updateInfo(userId: mongoId, fullName: string) {
   const updatedUser = await User.findByIdAndUpdate(
     userId,
     {
@@ -25,7 +25,7 @@ async function updateInfo(userId: string | Types.ObjectId, fullName: string) {
 
 async function updateProfileImage(
   avatarLocalFile: string,
-  userId: string | Types.ObjectId,
+  userId: mongoId,
   publicId: string
 ) {
   const avatar = await uploadFile(avatarLocalFile, publicId);
@@ -50,7 +50,7 @@ async function updateProfileImage(
 
 async function updateCover(
   coverImageLocalFile: string,
-  userId: string | Types.ObjectId,
+  userId: mongoId,
   publicId: string
 ) {
   const coverImage = await uploadFile(coverImageLocalFile, publicId);
@@ -79,7 +79,7 @@ async function updateCover(
 
 async function getProfile(
   username: string,
-  userId: string | Types.ObjectId
+  userId: mongoId
 ): Promise<UserProfile | null> {
   const channel: UserProfile[] = await User.aggregate([
     {

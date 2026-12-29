@@ -1,4 +1,5 @@
 import type { Request } from "express";
+import type { mongoId } from "./mongoId.js";
 
 export type OptionalFile = Express.Multer.File | undefined;
 
@@ -21,7 +22,7 @@ export interface TypedRequest<
 }
 
 interface UserRequest {
-  _id: string;
+  _id: mongoId;
   username: string;
   email: string;
   fullName: string;

@@ -1,9 +1,10 @@
 import { WatchHistory } from "../models/watchHistory.model.js";
 import mongoose from "mongoose";
 import { paginationHelper } from "../utils/paginationHelper.js";
+import type { mongoId } from "../types/mongoId.js";
 
 async function createHistory(
-  userId: string,
+  userId: mongoId,
   videoId: string,
   watchTime: number
 ) {
@@ -14,7 +15,7 @@ async function createHistory(
   );
 }
 
-async function getWatchHistory(userId: string, historyId?: string | null) {
+async function getWatchHistory(userId: mongoId, historyId?: string | null) {
   const pipeline: mongoose.PipelineStage[] = [];
   const limit = 15;
 
@@ -89,7 +90,7 @@ async function getWatchHistory(userId: string, historyId?: string | null) {
   return paginationHelper(history, limit, false);
 }
 
-async function deleteHistory(userId: string, historyId: string) {
+async function deleteHistory(userId: mongoId, historyId: string) {
   await WatchHistory.findOneAndDelete({ _id: historyId, user: userId });
 }
 

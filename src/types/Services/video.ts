@@ -1,7 +1,8 @@
 import type { VideoUploadSchema } from "../../validators/video.validator.js";
+import type { mongoId } from "../mongoId.js";
 
 export interface VideoUpload extends VideoUploadSchema {
-  owner: string;
+  owner: mongoId;
   thumbnailLocalPath: string;
 }
 

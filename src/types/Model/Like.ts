@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import type { mongoId } from "../mongoId.js";
 
 export enum likeableType {
   video = "Video",
@@ -6,7 +6,7 @@ export enum likeableType {
 }
 
 export type LikeSchema = {
-  likedBy: Types.ObjectId | string;
-  likable: Types.ObjectId | string;
+  likedBy: mongoId;
+  likable: mongoId;
   likeableType: likeableType;
 };

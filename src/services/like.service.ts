@@ -4,13 +4,14 @@ import { Like } from "../models/like.model.js";
 import { likeableType as LikeableType } from "../types/Model/Like.js";
 import { Comment } from "../models/comment.model.js";
 import { executeTransaction } from "../utils/executeTransaction.js";
+import type { mongoId } from "../types/mongoId.js";
 
 type LikeToggleResponse = {
   likeStatus: "Liked" | "Unliked";
 };
 
 async function likeToggle(
-  userId: string,
+  userId: mongoId,
   likableId: string,
   likableType: LikeableType
 ): Promise<LikeToggleResponse> {
@@ -69,7 +70,7 @@ async function likeToggle(
 }
 
 async function toggleVideoLike(
-  userId: string,
+  userId: mongoId,
   videoId: string,
   likeableType: LikeableType.video
 ) {
@@ -83,7 +84,7 @@ async function toggleVideoLike(
 }
 
 async function toggleCommentLike(
-  userId: string,
+  userId: mongoId,
   commentId: string,
   likeableType: LikeableType.comment
 ) {

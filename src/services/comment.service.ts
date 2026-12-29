@@ -7,6 +7,7 @@ import type {
 } from "../types/Services/comment.js";
 import { ApiError } from "../utils/ApiError.js";
 import { paginationHelper } from "../utils/paginationHelper.js";
+import type { mongoId } from "../types/mongoId.js";
 
 async function createComment(commentData: CreateComment): Promise<IComment> {
   const comment = await Comment.create(commentData);
@@ -134,7 +135,7 @@ async function getAllComments(commentQuery: GetAllComments) {
 
 async function updateComment(
   commentId: string,
-  userId: string,
+  userId: mongoId,
   content: string
 ): Promise<string> {
   const comment = await Comment.findOneAndUpdate(
@@ -154,7 +155,7 @@ async function updateComment(
 
 async function deleteComment(
   commentId: string,
-  userId: string
+  userId: mongoId
 ): Promise<{ success: boolean }> {
   const comment = await Comment.findOneAndDelete({
     _id: commentId,
