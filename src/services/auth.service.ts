@@ -1,4 +1,3 @@
-import type { Types } from "mongoose";
 import { User } from "../models/user.model.js";
 import type {
   ChangePassword,
@@ -8,6 +7,8 @@ import type {
 } from "../types/Services/auth.js";
 import { ApiError } from "../utils/ApiError.js";
 import jwt from "jsonwebtoken";
+import { executeTransaction } from "../utils/executeTransaction.js";
+import type { mongoId } from "../types/mongoId.js";
 
 async function generateAccessAndRefreshToken(userId: string) {
   const user = await User.findById(userId);
@@ -47,7 +48,13 @@ async function register(user: Register) {
     username,
   });
 
-  return createdUser;
+  return {
+    _id: createdUser._id,
+    fullName: createdUser.fullName,
+    email: createdUser.email,
+    username: createdUser.username,
+    avatar: createdUser.avatar,
+  };
 }
 async function login(user: Login) {
   const existingUser = await User.findOne({ email: user.email }).select(
@@ -64,7 +71,7 @@ async function login(user: Login) {
   }
 
   const { accessToken, refreshToken } = await generateAccessAndRefreshToken(
-    existingUser._id
+    String(existingUser._id)
   );
   const response = {
     _id: existingUser._id,
@@ -123,12 +130,12 @@ async function renewAccessToken(incomingRefreshToken: string) {
   }
 
   const { accessToken, refreshToken: newRefreshToken } =
-    await generateAccessAndRefreshToken(user._id);
+    await generateAccessAndRefreshToken(String(user._id));
 
   return { accessToken, newRefreshToken };
 }
 async function changePassword(
-  userId: string | Types.ObjectId,
+  userId: mongoId,
   password: ChangePassword
 ) {
   const user = await User.findById(userId).select("+password");
@@ -140,7 +147,10 @@ async function changePassword(
   }
 
   user!.password = password.newPassword;
-  await user!.save({ validateBeforeSave: false });
+  return await executeTransaction<void>(async (session) => {
+    await user!.save({ validateBeforeSave: false, session });
+    await User.findByIdAndUpdate(userId, { refreshToken: "" }, { session });
+  });
 }
 
 export { register, login, logout, renewAccessToken, changePassword };
