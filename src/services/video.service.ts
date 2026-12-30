@@ -116,7 +116,7 @@ async function upload(videoDoc: VideoUpload, userId: mongoId) {
     if (video.duration == undefined) {
       await uploadProcessingQueue.add(
         "process-video",
-        { videoId: video._id.toString() },
+        { videoId: video._id.toString(), publicId: video.videoFile.publicId },
         { jobId: `process-video-${video._id.toString()}` }
       );
     }
